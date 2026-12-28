@@ -39,40 +39,96 @@
 <button class="fab" data-menu aria-label="Criar novo">＋</button>
 <div id="modal" class="modal"><div class="sheet"><div class="between"><h2 id="modalTitle">Criar novo</h2><button class="close" data-close>×</button></div><div id="tiles" class="grid"><button class="tile purple" data-form="Lembrete"><b>♧</b>Lembrete</button><button class="tile orange" data-form="Evento"><b>▢</b>Evento</button><button class="tile blue" data-form="Notas / Listas"><b>☷</b>Notas / Listas</button><button class="tile green" data-form="Meta"><b>◎</b>Metas</button><button class="tile yellow" data-form="Aniversário"><b>♕</b>Aniversário</button><button class="tile pink" data-form="Remédio"><b>💊</b>Remédio</button></div><div id="formArea" class="hidden"></div></div></div>
 <script>
-let medications=[
- {id:'m_omega',name:'Ômega 3',dose:'1 cápsula',times:['12:00'],duration:'Uso contínuo',active:true},
- {id:'m_creatine',name:'Creatina',dose:'5 g',times:['21:00'],duration:'Uso contínuo',active:true},
- {id:'m_morning',name:'Dose da manhã',dose:'',times:['08:00'],duration:'Uso contínuo',active:true}
-];
-let takenDoses={dose08:true};
-try{const saved=JSON.parse(localStorage.getItem('organizador_meds_v11')||'null');if(saved&&Array.isArray(saved.medications)){medications=saved.medications;takenDoses=saved.takenDoses||{}}}catch(e){}
-function saveMeds(){try{localStorage.setItem('organizador_meds_v11',JSON.stringify({medications,takenDoses}))}catch(e){}}
+const DATA_KEY='organizador_dados_unicos_v2';
+const LEGACY_DATA_KEY='organizador_dados_unicos_v1';
+const LEGACY_MEDS_KEY='organizador_meds_v11';
+let appData={reminders:[],events:[],notes:[],goals:[],birthdays:[],medications:[],takenDoses:{}};
+function normalizeData(raw){
+ const base={reminders:[],events:[],notes:[],goals:[],birthdays:[],medications:[],takenDoses:{}};
+ const data={...base,...(raw&&typeof raw==='object'?raw:{})};
+ for(const k of ['reminders','events','notes','goals','birthdays','medications'])if(!Array.isArray(data[k]))data[k]=[];
+ if(!data.takenDoses||typeof data.takenDoses!=='object')data.takenDoses={};
+ return data;
+}
+try{
+ const current=JSON.parse(localStorage.getItem(DATA_KEY)||'null');
+ const legacy=JSON.parse(localStorage.getItem(LEGACY_DATA_KEY)||'null');
+ const oldMeds=JSON.parse(localStorage.getItem(LEGACY_MEDS_KEY)||'null');
+ appData=normalizeData(current||legacy);
+ if(!current&&oldMeds&&Array.isArray(oldMeds.medications)){appData.medications=oldMeds.medications;appData.takenDoses=oldMeds.takenDoses||{}}
+ if(!current&&!legacy){
+  appData.reminders=[
+   {id:'academia',title:'Academia',date:todayISO(),time:'09:00',category:'Saúde',done:false},
+   {id:'reuniao',title:'Reunião de projeto',date:todayISO(),time:'14:00',category:'Trabalho',done:false},
+   {id:'mercado',title:'Comprar ingredientes do jantar',date:todayISO(),time:'17:00',category:'Casa',done:false},
+   {id:'mala',title:'Organizar mala da viagem',date:todayISO(),time:'',category:'Viagens',done:false}
+  ];
+ }
+ // Migra os dados antigos de medicamentos para o banco unificado, sem sobrescrever registros existentes.
+ if(!appData.medications.length&&!oldMeds?.medications?.length){
+  appData.medications=[
+   {id:'m_omega',name:'Ômega 3',dose:'1 cápsula',quantity:1,times:['12:00'],durationType:'continuous',duration:'Uso contínuo',active:true},
+   {id:'m_creatine',name:'Creatina',dose:'5 g',quantity:1,times:['21:00'],durationType:'continuous',duration:'Uso contínuo',active:true},
+   {id:'m_morning',name:'Dose da manhã',dose:'',quantity:1,times:['08:00'],durationType:'continuous',duration:'Uso contínuo',active:true}
+  ];
+  appData.takenDoses={dose08:true};
+ }
+}catch(e){appData=normalizeData(null)}
+let medications=appData.medications;
+let takenDoses=appData.takenDoses;
+function saveData(){
+ appData.medications=medications;appData.takenDoses=takenDoses;
+ try{localStorage.setItem(DATA_KEY,JSON.stringify(appData));}catch(e){alert('Não foi possível salvar. Verifique o espaço disponível no Safari.');}
+ renderAllData();renderMeds();
+}
+function saveMeds(){saveData()}
 function doseId(m,t){return m.id+'_'+t.replace(':','')}
 function renderMeds(){
  const active=medications.filter(m=>m.active!==false);
- const doses=active.flatMap(m=>m.times.map(t=>({m,t,id:doseId(m,t)}))).sort((a,b)=>a.t.localeCompare(b.t));
+ const doses=active.flatMap(m=>(m.times||[]).map(t=>({m,t,id:doseId(m,t)}))).sort((a,b)=>a.t.localeCompare(b.t));
  const home=document.getElementById('home-med-list'),list=document.getElementById('med-dose-list'),treat=document.getElementById('med-treatment-list');
- if(home)home.innerHTML=doses.slice(0,3).map(d=>`<div class="med"><button type="button" class="check med-home-check ${takenDoses[d.id]?'done':''}" data-check data-med-check data-med-id="${d.id}" aria-pressed="${!!takenDoses[d.id]}">${takenDoses[d.id]?'✓':''}</button> <b>${d.t}</b><small>${d.m.name}${d.m.dose?'<br>'+d.m.dose:''}</small></div>`).join('')||'<span class="muted">Nenhuma dose cadastrada</span>';
- if(list)list.innerHTML=doses.map(d=>`<div class="item med-dose"><button type="button" class="check ${takenDoses[d.id]?'done':''}" data-check data-med-check data-med-id="${d.id}" aria-label="Marcar ${d.m.name} como tomado" aria-pressed="${!!takenDoses[d.id]}">${takenDoses[d.id]?'✓':''}</button><span class="icon green">💊</span><div class="grow"><b>${d.m.name}</b><small>${d.m.dose||'Dose cadastrada'} · ${takenDoses[d.id]?'Concluído':'Pendente'}</small></div><b>${d.t}</b></div>`).join('')||'<p class="muted">Nenhuma dose cadastrada para hoje.</p>';
- if(treat)treat.innerHTML=active.map(m=>`<div class="item"><span class="icon purple">▣</span><div class="grow"><b>${m.name}</b><small>${m.dose||'Dosagem não informada'} · ${m.duration}</small><small>Horários: ${m.times.join(', ')}</small></div><div class="med-actions"><button data-edit-med="${m.id}">Editar</button><button data-delete-med="${m.id}">Excluir</button></div></div>`).join('')||'<p class="muted">Nenhum tratamento cadastrado.</p>';
+ if(home)home.innerHTML=doses.slice(0,3).map(d=>`<div class="med"><button type="button" class="check med-home-check ${takenDoses[d.id]?'done':''}" data-check data-med-check data-med-id="${d.id}" aria-pressed="${!!takenDoses[d.id]}">${takenDoses[d.id]?'✓':''}</button> <b>${d.t}</b><small>${esc(d.m.name)}${d.m.dose?'<br>'+esc(d.m.dose):''}</small></div>`).join('')||'<span class="muted">Nenhuma dose cadastrada</span>';
+ if(list)list.innerHTML=doses.map(d=>`<div class="item med-dose"><button type="button" class="check ${takenDoses[d.id]?'done':''}" data-check data-med-check data-med-id="${d.id}" aria-label="Marcar ${esc(d.m.name)} como tomado" aria-pressed="${!!takenDoses[d.id]}">${takenDoses[d.id]?'✓':''}</button><span class="icon green">💊</span><div class="grow"><b>${esc(d.m.name)}</b><small>${esc(d.m.dose||'Dose cadastrada')} · ${takenDoses[d.id]?'Concluído':'Pendente'}</small></div><b>${d.t}</b></div>`).join('')||'<p class="muted">Nenhuma dose cadastrada para hoje.</p>';
+ if(treat)treat.innerHTML=active.map(m=>`<div class="item"><span class="icon purple">▣</span><div class="grow"><b>${esc(m.name)}</b><small>${esc(m.dose||'Dosagem não informada')} · ${m.durationType==='continuous'?'Uso contínuo':('Até '+(m.endDate||'data não informada'))}</small><small>${Number(m.quantity)||1} comprimido(s)/dose · Horários: ${(m.times||[]).join(', ')}</small></div><div class="med-actions"><button data-edit-med="${m.id}">Editar</button><button data-delete-med="${m.id}">Excluir</button></div></div>`).join('')||'<p class="muted">Nenhum tratamento cadastrado.</p>';
  const done=doses.filter(d=>takenDoses[d.id]).length,total=doses.length;
- document.getElementById('med-percent').textContent=(total?Math.round(done/total*100):0)+'%';document.getElementById('med-count').textContent=done+' de '+total;document.getElementById('med-taken').textContent='✓　'+done+' tomadas';document.getElementById('med-pending').textContent='◷　'+(total-done)+' pendentes';
+ const percent=document.getElementById('med-percent');if(percent)percent.textContent=(total?Math.round(done/total*100):0)+'%';
+ const count=document.getElementById('med-count');if(count)count.textContent=done+' de '+total;
+ const taken=document.getElementById('med-taken');if(taken)taken.textContent='✓　'+done+' tomadas';
+ const pending=document.getElementById('med-pending');if(pending)pending.textContent='◷　'+(total-done)+' pendentes';
 }
-function medForm(m){const editing=!!m;document.getElementById('med-editor')?.remove();const box=document.createElement('div');box.id='med-editor';box.className='card';box.innerHTML=`<h2>${editing?'Editar remédio':'Novo remédio'}</h2><input class="field" id="med-name" placeholder="Nome do remédio" value="${m?.name||''}"><input class="field" id="med-dose-input" placeholder="Dosagem (ex.: 1 comprimido)" value="${m?.dose||''}"><label class="muted">Frequência</label><select class="field" id="med-frequency"><option value="custom">Horários personalizados</option><option value="8">A cada 8 horas</option><option value="12">A cada 12 horas</option><option value="24">1 vez ao dia</option></select><label class="muted">Horários (separados por vírgula)</label><input class="field" id="med-times" placeholder="08:00, 20:00" value="${m?.times?.join(', ')||''}"><input class="field" id="med-duration" placeholder="Duração (ex.: 7 dias ou uso contínuo)" value="${m?.duration||'Uso contínuo'}"><div class="line"><button class="primary" id="save-med">Salvar remédio</button><button class="pill" id="cancel-med">Cancelar</button></div>`;document.getElementById('meds').insertBefore(box,document.getElementById('med-dose-list'));
- document.getElementById('save-med').onclick=()=>{const name=document.getElementById('med-name').value.trim(),dose=document.getElementById('med-dose-input').value.trim(),times=document.getElementById('med-times').value.split(',').map(x=>x.trim()).filter(x=>/^([01]\d|2[0-3]):[0-5]\d$/.test(x));if(!name||!times.length){alert('Informe o nome e pelo menos um horário válido (HH:MM).');return}if(editing){m.name=name;m.dose=dose;m.times=times;m.duration=document.getElementById('med-duration').value.trim()||'Uso contínuo'}else medications.push({id:'m_'+Date.now(),name,dose,times,duration:document.getElementById('med-duration').value.trim()||'Uso contínuo',active:true});saveMeds();box.remove();renderMeds()};document.getElementById('cancel-med').onclick=()=>box.remove();}
+function medForm(m){
+ const editing=!!m;document.getElementById('med-editor')?.remove();
+ const box=document.createElement('div');box.id='med-editor';box.className='card';
+ box.innerHTML=`<h2>${editing?'Editar remédio':'Novo remédio'}</h2>
+ <label>Nome do remédio</label><input class="field" id="med-name" placeholder="Nome do remédio" value="${esc(m?.name||'')}">
+ <label>Dosagem</label><input class="field" id="med-dose-input" placeholder="Ex.: comprimido, cápsula ou 5 g" value="${esc(m?.dose||'')}">
+ <label>Quantidade por dose</label><select class="field" id="med-quantity"><option value="1">1 comprimido</option><option value="2">2 comprimidos</option><option value="3">3 comprimidos</option></select>
+ <label>Frequência</label><select class="field" id="med-frequency"><option value="custom">Horários personalizados</option><option value="8">A cada 8 horas</option><option value="12">A cada 12 horas</option><option value="24">1 vez ao dia</option></select>
+ <label>Horários (separados por vírgula)</label><input class="field" id="med-times" placeholder="08:00, 20:00" value="${(m?.times||[]).join(', ')}">
+ <label>Tipo de tratamento</label><select class="field" id="med-duration-type"><option value="continuous">Uso contínuo</option><option value="endDate">Com data de término</option></select>
+ <div id="med-end-wrap" class="hidden"><label>Data de início</label><input class="field" id="med-start-date" type="date" value="${m?.startDate||todayISO()}"><label>Data de término</label><input class="field" id="med-end-date" type="date" value="${m?.endDate||''}"></div>
+ <div class="line"><button class="primary" id="save-med">Salvar remédio</button><button class="pill" id="cancel-med">Cancelar</button></div>`;
+ document.getElementById('meds').insertBefore(box,document.getElementById('med-dose-list'));
+ document.getElementById('med-quantity').value=String(m?.quantity||1);
+ document.getElementById('med-duration-type').value=m?.durationType||((m?.duration&&m.duration!=='Uso contínuo')?'endDate':'continuous');
+ const duration=document.getElementById('med-duration-type'),endWrap=document.getElementById('med-end-wrap');
+ const updateDuration=()=>endWrap.classList.toggle('hidden',duration.value!=='endDate');duration.onchange=updateDuration;updateDuration();
+ document.getElementById('med-frequency').onchange=e=>{const v=e.target.value;if(v==='custom')return;const step=Number(v),first=(document.getElementById('med-times').value.split(',')[0]||'08:00').trim();let [h,min]=first.split(':').map(Number);const times=[];for(let i=0;i<24/step;i++){times.push(String(h%24).padStart(2,'0')+':'+String(min||0).padStart(2,'0'));h+=step}document.getElementById('med-times').value=times.join(', ')};
+ document.getElementById('save-med').onclick=()=>{
+  const name=document.getElementById('med-name').value.trim(),dose=document.getElementById('med-dose-input').value.trim(),quantity=Number(document.getElementById('med-quantity').value),times=document.getElementById('med-times').value.split(',').map(x=>x.trim()).filter(x=>/^([01]\d|2[0-3]):[0-5]\d$/.test(x));
+  const durationType=duration.value,startDate=document.getElementById('med-start-date')?.value||'',endDate=document.getElementById('med-end-date')?.value||'';
+  if(!name||!times.length){alert('Informe o nome e pelo menos um horário válido (HH:MM).');return}
+  if(durationType==='endDate'&&(!startDate||!endDate||endDate<startDate)){alert('Informe datas válidas de início e término.');return}
+  const record={id:m?.id||'m_'+Date.now(),name,dose,quantity,times,durationType,startDate:durationType==='endDate'?startDate:'',endDate:durationType==='endDate'?endDate:'',duration:durationType==='continuous'?'Uso contínuo':'Com data de término',active:true};
+  if(editing){Object.assign(m,record)}else medications.push(record);
+  saveData();box.remove();
+ };
+ document.getElementById('cancel-med').onclick=()=>box.remove();
+}
 const modal=document.getElementById('modal'),tiles=document.getElementById('tiles'),formArea=document.getElementById('formArea');
 function go(id){document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('active',s.id===id));document.querySelectorAll('.nav[data-go]').forEach(b=>b.classList.toggle('active',b.dataset.go===id));window.scrollTo({top:0,behavior:'smooth'});}
 function openMenu(){modal.classList.add('show');tiles.classList.remove('hidden');formArea.classList.add('hidden');document.getElementById('modalTitle').textContent='Criar novo'}
 function closeMenu(){modal.classList.remove('show')}
-const DATA_KEY='organizador_dados_unicos_v1';
-let appData={reminders:[
- {id:'academia',title:'Academia',date:todayISO(),time:'09:00',category:'Saúde',done:false},
- {id:'reuniao',title:'Reunião de projeto',date:todayISO(),time:'14:00',category:'Trabalho',done:false},
- {id:'mercado',title:'Comprar ingredientes do jantar',date:todayISO(),time:'17:00',category:'Casa',done:false},
- {id:'mala',title:'Organizar mala da viagem',date:todayISO(),time:'',category:'Viagens',done:false}
-],events:[],notes:[],goals:[],birthdays:[]};
-try{const raw=JSON.parse(localStorage.getItem(DATA_KEY)||'null');if(raw)appData={...appData,...raw};if(!Array.isArray(appData.reminders))appData.reminders=[];for(const seed of [{id:'academia',title:'Academia',date:todayISO(),time:'09:00',category:'Saúde',done:false},{id:'reuniao',title:'Reunião de projeto',date:todayISO(),time:'14:00',category:'Trabalho',done:false},{id:'mercado',title:'Comprar ingredientes do jantar',date:todayISO(),time:'17:00',category:'Casa',done:false},{id:'mala',title:'Organizar mala da viagem',date:todayISO(),time:'',category:'Viagens',done:false}])if(!appData.reminders.some(x=>x.id===seed.id))appData.reminders.unshift(seed)}catch(e){}
-function saveData(){localStorage.setItem(DATA_KEY,JSON.stringify(appData));renderAllData()}
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function todayISO(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 function makeForm(type){
@@ -83,7 +139,7 @@ function makeForm(type){
  else if(type==='Notas / Listas') extra=`<textarea class="field" id="f-content" placeholder="Digite sua nota..."></textarea><label>Tipo</label><select class="field" id="f-note-type"><option>Nota</option><option>Lista</option></select>`;
  else if(type==='Meta') extra=`<input class="field" id="f-category-text" placeholder="Categoria (ex.: Saúde, Estudos)"><label>Meta mensal</label><input class="field" id="f-monthly" type="number" min="1" placeholder="Quantidade ou horas por mês"><label>Unidade</label><select class="field" id="f-unit"><option>vezes</option><option>minutos</option><option>horas</option><option>livros</option><option>km</option></select><p class="muted">A meta anual será calculada automaticamente (meta mensal × 12).</p>`;
  else if(type==='Aniversário') extra=`<label>Data de nascimento</label><input class="field" id="f-date" type="date"><label class="line"><input id="f-bday-alert" type="checkbox" checked> Lembrar aniversário</label>`;
- else if(type==='Remédio') extra=`<input class="field" id="f-dose" placeholder="Dosagem (ex.: 1 comprimido)"><label>Horários (separados por vírgula)</label><input class="field" id="f-times" placeholder="08:00, 20:00"><input class="field" id="f-duration" placeholder="Duração (ex.: 7 dias ou uso contínuo)" value="Uso contínuo">`;
+ else if(type==='Remédio') extra=`<p class="muted">Cadastre o tratamento e seus horários.</p>`;
  formArea.innerHTML=`<input class="field" id="f-title" placeholder="${titleLabel}" maxlength="120">${extra}<button class="primary" id="saveRecord">✓　Salvar</button>`;
  const has=document.getElementById('f-has-time');if(has)has.onchange=()=>document.getElementById('f-time').classList.toggle('hidden',!has.checked);
  document.getElementById('saveRecord').onclick=()=>{
@@ -94,8 +150,8 @@ function makeForm(type){
   else if(type==='Notas / Listas'){appData.notes.push({id,title,content:document.getElementById('f-content').value,type:document.getElementById('f-note-type').value,date:todayISO()});}
   else if(type==='Meta'){const monthly=Number(document.getElementById('f-monthly').value);if(!monthly||monthly<1){alert('Informe uma meta mensal válida.');return}appData.goals.push({id,title,category:document.getElementById('f-category-text').value,monthly,annual:monthly*12,unit:document.getElementById('f-unit').value,progress:0});}
   else if(type==='Aniversário'){const date=document.getElementById('f-date').value;if(!date){alert('Informe a data de nascimento.');return}appData.birthdays.push({id,title,date,alert:document.getElementById('f-bday-alert').checked});}
-  else if(type==='Remédio'){const times=document.getElementById('f-times').value.split(',').map(x=>x.trim()).filter(x=>/^([01]\d|2[0-3]):[0-5]\d$/.test(x));if(!times.length){alert('Informe pelo menos um horário válido (HH:MM).');return}medications.push({id,name:title,dose:document.getElementById('f-dose').value.trim(),times,duration:document.getElementById('f-duration').value.trim()||'Uso contínuo',active:true});saveMeds();}
-  if(type!=='Remédio')saveData();closeMenu();
+  if(type==='Remédio'){closeMenu();go('meds');medForm();return}
+  saveData();closeMenu();
  };
 }
 function editReminder(item){
@@ -169,7 +225,7 @@ document.addEventListener('click',e=>{
    const reminderId=check.dataset.reminderId;
    const medId=check.dataset.medId;
    if(reminderId){const item=appData.reminders.find(x=>x.id===reminderId);if(item){item.done=!item.done;saveData();return}}
-   if(medId){takenDoses[medId]=done;saveMeds();renderMeds();return;}
+   if(medId){takenDoses[medId]=done;saveData();return;}
    const linked=reminderId?[...document.querySelectorAll('[data-reminder-id="'+reminderId+'"]')]:[check];
    linked.forEach(btn=>{
      btn.classList.toggle('done',done);btn.textContent=done?'✓':'';
