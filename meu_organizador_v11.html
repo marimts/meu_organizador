@@ -19,10 +19,7 @@
 <section id="home" class="screen active">
 <header class="head"><div><h1>Bom dia, Mariana! 🌿</h1><div class="muted">Segunda-feira, 28 de dezembro</div></div><div class="line"><button class="bell" aria-label="Notificações">♧</button><div class="avatar"></div></div></header>
 <div class="card"><div class="between"><div class="line"><span class="icon purple">☑</span><b style="font-size:19px">Lembretes de hoje</b></div><button class="link" data-go="reminders">Ver todos ›</button></div>
-<div class="task"><button class="check" data-check data-reminder-id="academia" aria-pressed="false"></button><b>09:00</b><span>Academia</span><span class="tag green">♧ Saúde</span></div>
-<div class="task"><button class="check" data-check data-reminder-id="reuniao" aria-pressed="false"></button><b>14:00</b><span>Reunião de projeto</span><span class="tag purple">▱ Trabalho</span></div>
-<div class="task"><button class="check" data-check data-reminder-id="mercado" aria-pressed="false"></button><b>17:00</b><span>Comprar ingredientes do jantar</span><span class="tag orange">🛒 Casa</span></div>
-<div id="home-created-reminders"></div><div class="task"><button class="check" data-check data-reminder-id="mala" aria-pressed="false"></button><b></b><span>Organizar mala da viagem</span><span class="tag yellow">✈ Viagem</span></div></div>
+<div id="home-reminder-list"></div></div>
 <div class="card split"><div><div class="between"><b>Dezembro ▾</b><span>‹　›</span></div><div class="week"><b>S</b><b>T</b><b>Q</b><b>Q</b><b>S</b><b>S</b><b>D</b></div><div class="days" data-home-days><span class="selected" data-day="28">28</span><span data-day="29">29</span><span data-day="30">30</span><span data-day="31">31</span><span data-day="1">01</span><span data-day="2">02</span><span data-day="3">03</span></div></div><div class="agenda"><div class="between"><b>Hoje na agenda</b><button class="link" data-go="agenda">Ver mais ›</button></div><div class="mini" data-home-agenda>09:00　Academia</div><div class="mini">14:00　Reunião</div><div class="mini">20:00　Jantar</div><div id="home-created-events"></div></div></div>
 <div class="card"><div class="between"><div class="line"><span class="icon green">💊</span><b style="font-size:19px">Remédios</b></div><button class="link" data-go="meds">Ver rotina ›</button></div><div class="meds" id="home-med-list"></div></div>
 <div id="home-created-goals"></div><div class="card"><div class="between"><div class="line"><span class="icon purple">◎</span><b style="font-size:19px">Metas da semana</b></div><b style="color:var(--green);font-size:20px">70%</b></div><div class="goal"><span class="icon green">♧</span><b>Treinos</b><div class="bar"><i style="width:60%"></i></div>2/3</div><div class="goal"><span class="icon purple">▤</span><b>Estudos</b><div class="bar p"><i style="width:60%"></i></div>3/5</div><div class="goal"><span class="icon orange">▤</span><b>Leitura</b><div class="bar o"><i style="width:57%"></i></div>4/7</div></div>
@@ -87,9 +84,9 @@ function renderMeds(){
  const active=medications.filter(m=>m.active!==false);
  const doses=active.flatMap(m=>(m.times||[]).map(t=>({m,t,id:doseId(m,t)}))).sort((a,b)=>a.t.localeCompare(b.t));
  const home=document.getElementById('home-med-list'),list=document.getElementById('med-dose-list'),treat=document.getElementById('med-treatment-list');
- if(home)home.innerHTML=doses.slice(0,3).map(d=>`<div class="med"><button type="button" class="check med-home-check ${takenDoses[d.id]?'done':''}" data-check data-med-check data-med-id="${d.id}" aria-pressed="${!!takenDoses[d.id]}">${takenDoses[d.id]?'✓':''}</button> <b>${d.t}</b><small>${esc(d.m.name)}${d.m.dose?'<br>'+esc(d.m.dose):''}</small></div>`).join('')||'<span class="muted">Nenhuma dose cadastrada</span>';
+ if(home)home.innerHTML=doses.filter(d=>!takenDoses[d.id]).slice(0,3).map(d=>`<div class="med"><button type="button" class="check med-home-check ${takenDoses[d.id]?'done':''}" data-check data-med-check data-med-id="${d.id}" aria-pressed="${!!takenDoses[d.id]}">${takenDoses[d.id]?'✓':''}</button> <b>${d.t}</b><small>${esc(d.m.name)}${d.m.dose?'<br>'+esc(d.m.dose):''}</small></div>`).join('')||'<span class="muted">Nenhuma dose cadastrada</span>';
  if(list)list.innerHTML=doses.map(d=>`<div class="item med-dose"><button type="button" class="check ${takenDoses[d.id]?'done':''}" data-check data-med-check data-med-id="${d.id}" aria-label="Marcar ${esc(d.m.name)} como tomado" aria-pressed="${!!takenDoses[d.id]}">${takenDoses[d.id]?'✓':''}</button><span class="icon green">💊</span><div class="grow"><b>${esc(d.m.name)}</b><small>${esc(d.m.dose||'Dose cadastrada')} · ${takenDoses[d.id]?'Concluído':'Pendente'}</small></div><b>${d.t}</b></div>`).join('')||'<p class="muted">Nenhuma dose cadastrada para hoje.</p>';
- if(treat)treat.innerHTML=active.map(m=>`<div class="item"><span class="icon purple">▣</span><div class="grow"><b>${esc(m.name)}</b><small>${esc(m.dose||'Dosagem não informada')} · ${m.durationType==='continuous'?'Uso contínuo':('Até '+(m.endDate||'data não informada'))}</small><small>${Number(m.quantity)||1} comprimido(s)/dose · Horários: ${(m.times||[]).join(', ')}</small></div><div class="med-actions"><button data-edit-med="${m.id}">Editar</button><button data-delete-med="${m.id}">Excluir</button></div></div>`).join('')||'<p class="muted">Nenhum tratamento cadastrado.</p>';
+ if(treat)treat.innerHTML=active.map(m=>`<div class="item"><span class="icon purple">▣</span><div class="grow"><b>${esc(m.name)}</b><small>${esc(m.dose||'Dosagem não informada')} · ${m.durationType==='continuous'?'Uso contínuo':('Até '+(m.endDate||'data não informada'))}</small><small>${Number(m.quantity)||1} ${esc(m.quantityUnit||'comprimido(s)')}/dose · Horários: ${(m.times||[]).join(', ')}</small></div><div class="med-actions"><button data-edit-med="${m.id}">Editar</button><button data-delete-med="${m.id}">Excluir</button></div></div>`).join('')||'<p class="muted">Nenhum tratamento cadastrado.</p>';
  const done=doses.filter(d=>takenDoses[d.id]).length,total=doses.length;
  const percent=document.getElementById('med-percent');if(percent)percent.textContent=(total?Math.round(done/total*100):0)+'%';
  const count=document.getElementById('med-count');if(count)count.textContent=done+' de '+total;
@@ -100,26 +97,27 @@ function medForm(m){
  const editing=!!m;document.getElementById('med-editor')?.remove();
  const box=document.createElement('div');box.id='med-editor';box.className='card';
  box.innerHTML=`<h2>${editing?'Editar remédio':'Novo remédio'}</h2>
- <label>Nome do remédio</label><input class="field" id="med-name" placeholder="Nome do remédio" value="${esc(m?.name||'')}">
- <label>Dosagem</label><input class="field" id="med-dose-input" placeholder="Ex.: comprimido, cápsula ou 5 g" value="${esc(m?.dose||'')}">
- <label>Quantidade por dose</label><select class="field" id="med-quantity"><option value="1">1 comprimido</option><option value="2">2 comprimidos</option><option value="3">3 comprimidos</option></select>
+ <label>Nome do remédio</label><input class="field" id="med-name" placeholder="Ex.: nome do medicamento" value="${esc(m?.name||'')}">
+ <label>Dosagem</label><div class="med-form-grid"><input class="field" id="med-strength" type="number" min="0" step="any" placeholder="Ex.: 50" value="${esc(m?.strength||'')}"><select class="field" id="med-strength-unit"><option value="mg">mg</option><option value="mcg">mcg</option><option value="g">g</option><option value="mL">mL</option><option value="UI">UI</option><option value="outro">Outra</option></select></div>
+ <label>Quantidade por dose</label><div class="med-form-grid"><input class="field" id="med-quantity" type="number" min="0.1" step="0.1" placeholder="Ex.: 1" value="${esc(m?.quantity??1)}"><select class="field" id="med-quantity-unit"><option value="comprimido(s)">comprimido(s)</option><option value="cápsula(s)">cápsula(s)</option><option value="g">gramas (g)</option><option value="mL">mL</option><option value="gota(s)">gota(s)</option><option value="sachê(s)">sachê(s)</option><option value="dose(s)">dose(s)</option></select></div>
  <label>Frequência</label><select class="field" id="med-frequency"><option value="custom">Horários personalizados</option><option value="8">A cada 8 horas</option><option value="12">A cada 12 horas</option><option value="24">1 vez ao dia</option></select>
  <label>Horários (separados por vírgula)</label><input class="field" id="med-times" placeholder="08:00, 20:00" value="${(m?.times||[]).join(', ')}">
  <label>Tipo de tratamento</label><select class="field" id="med-duration-type"><option value="continuous">Uso contínuo</option><option value="endDate">Com data de término</option></select>
  <div id="med-end-wrap" class="hidden"><label>Data de início</label><input class="field" id="med-start-date" type="date" value="${m?.startDate||todayISO()}"><label>Data de término</label><input class="field" id="med-end-date" type="date" value="${m?.endDate||''}"></div>
- <div class="line"><button class="primary" id="save-med">Salvar remédio</button><button class="pill" id="cancel-med">Cancelar</button></div>`;
+ <div class="line" style="margin-top:12px"><button class="primary" id="save-med">Salvar remédio</button><button class="pill" id="cancel-med">Cancelar</button></div>`;
  document.getElementById('meds').insertBefore(box,document.getElementById('med-dose-list'));
- document.getElementById('med-quantity').value=String(m?.quantity||1);
+ document.getElementById('med-quantity-unit').value=m?.quantityUnit||'comprimido(s)';
+ document.getElementById('med-strength-unit').value=m?.strengthUnit||'mg';
  document.getElementById('med-duration-type').value=m?.durationType||((m?.duration&&m.duration!=='Uso contínuo')?'endDate':'continuous');
  const duration=document.getElementById('med-duration-type'),endWrap=document.getElementById('med-end-wrap');
  const updateDuration=()=>endWrap.classList.toggle('hidden',duration.value!=='endDate');duration.onchange=updateDuration;updateDuration();
  document.getElementById('med-frequency').onchange=e=>{const v=e.target.value;if(v==='custom')return;const step=Number(v),first=(document.getElementById('med-times').value.split(',')[0]||'08:00').trim();let [h,min]=first.split(':').map(Number);const times=[];for(let i=0;i<24/step;i++){times.push(String(h%24).padStart(2,'0')+':'+String(min||0).padStart(2,'0'));h+=step}document.getElementById('med-times').value=times.join(', ')};
  document.getElementById('save-med').onclick=()=>{
-  const name=document.getElementById('med-name').value.trim(),dose=document.getElementById('med-dose-input').value.trim(),quantity=Number(document.getElementById('med-quantity').value),times=document.getElementById('med-times').value.split(',').map(x=>x.trim()).filter(x=>/^([01]\d|2[0-3]):[0-5]\d$/.test(x));
+  const name=document.getElementById('med-name').value.trim(),strength=document.getElementById('med-strength').value.trim(),strengthUnit=document.getElementById('med-strength-unit').value,quantity=Number(document.getElementById('med-quantity').value),quantityUnit=document.getElementById('med-quantity-unit').value,dose=strength?(strength+' '+strengthUnit):'',times=document.getElementById('med-times').value.split(',').map(x=>x.trim()).filter(x=>/^([01]\d|2[0-3]):[0-5]\d$/.test(x));
   const durationType=duration.value,startDate=document.getElementById('med-start-date')?.value||'',endDate=document.getElementById('med-end-date')?.value||'';
   if(!name||!times.length){alert('Informe o nome e pelo menos um horário válido (HH:MM).');return}
   if(durationType==='endDate'&&(!startDate||!endDate||endDate<startDate)){alert('Informe datas válidas de início e término.');return}
-  const record={id:m?.id||'m_'+Date.now(),name,dose,quantity,times,durationType,startDate:durationType==='endDate'?startDate:'',endDate:durationType==='endDate'?endDate:'',duration:durationType==='continuous'?'Uso contínuo':'Com data de término',active:true};
+  const record={id:m?.id||'m_'+Date.now(),name,dose,strength,strengthUnit,quantity,quantityUnit,times,durationType,startDate:durationType==='endDate'?startDate:'',endDate:durationType==='endDate'?endDate:'',duration:durationType==='continuous'?'Uso contínuo':'Com data de término',active:true};
   if(editing){Object.assign(m,record)}else medications.push(record);
   saveData();box.remove();
  };
@@ -167,7 +165,7 @@ function editReminder(item){
 }
 function renderAllData(){
  document.querySelectorAll('[data-reminder-id]').forEach(btn=>{const item=appData.reminders.find(x=>x.id===btn.dataset.reminderId);if(item){btn.classList.toggle('done',!!item.done);btn.textContent=item.done?'✓':'';btn.setAttribute('aria-pressed',String(!!item.done));const row=btn.closest('.task,.item');if(row && row.closest('#home')) row.hidden=!!item.done;const label=row?.querySelector('.grow b,span:not(.tag)');if(label)label.style.textDecoration=item.done?'line-through':'none';}});
- const homeR=document.getElementById('home-created-reminders');if(homeR)homeR.innerHTML=appData.reminders.filter(x=>!x.done&&x.date===todayISO()).map(x=>`<div class="task"><button class="check" data-check data-created-reminder="${x.id}" aria-pressed="false"></button><b>${x.time||'—'}</b><span>${esc(x.title)}</span><span class="tag">${esc(x.category)}</span></div>`).join('');
+ const homeR=document.getElementById('home-reminder-list');if(homeR){const rows=appData.reminders.filter(x=>!x.done&&x.date===todayISO()).sort((a,b)=>(a.time||'').localeCompare(b.time||''));homeR.innerHTML=rows.map(x=>`<div class="task"><button class="check" data-check data-created-reminder="${x.id}" aria-pressed="false"></button><b>${x.time||'—'}</b><span>${esc(x.title)}</span><span class="tag">${esc(x.category||'Pessoal')}</span></div>`).join('')||'<p class="muted" style="padding:12px 0">Nenhum lembrete pendente para hoje.</p>'; }
  const rem=document.getElementById('reminders');if(rem){
   const filter=document.querySelector('[data-reminder-filter].on')?.dataset.reminderFilter||'today';
   const heading=document.getElementById('reminder-date-heading');
@@ -219,25 +217,13 @@ document.addEventListener('click',e=>{
  const cat=e.target.closest('[data-cat]');if(cat){cat.parentElement.querySelectorAll('[data-cat]').forEach(x=>x.classList.remove('on'));cat.classList.add('on');return}
  const rf=e.target.closest('[data-reminder-filter]');if(rf){document.querySelectorAll('[data-reminder-filter]').forEach(x=>x.classList.toggle('on',x===rf));renderAllData();return}
  const editReminderBtn=e.target.closest('[data-edit-reminder]');if(editReminderBtn){editReminder(appData.reminders.find(x=>x.id===editReminderBtn.dataset.editReminder));return}
- const created=e.target.closest('[data-created-reminder]');if(created){const item=appData.reminders.find(x=>x.id===created.dataset.createdReminder);if(item){item.done=!item.done;saveData();}return}
  const check=e.target.closest('[data-check]');if(check){
-   const done=!check.classList.contains('done');
-   const reminderId=check.dataset.reminderId;
    const medId=check.dataset.medId;
-   if(reminderId){const item=appData.reminders.find(x=>x.id===reminderId);if(item){item.done=!item.done;saveData();return}}
-   if(medId){takenDoses[medId]=done;saveData();return;}
-   const linked=reminderId?[...document.querySelectorAll('[data-reminder-id="'+reminderId+'"]')]:[check];
-   linked.forEach(btn=>{
-     btn.classList.toggle('done',done);btn.textContent=done?'✓':'';
-     btn.setAttribute('aria-pressed',String(done));
-     const row=btn.closest('.task,.item');
-     if(row){const label=row.querySelector('.grow b')||row.querySelector('span:not(.tag)');
-       if(label)label.style.textDecoration=done?'line-through':'none';
-       const caption=btn.dataset.medId&&document.querySelector('[data-med-caption=\"'+btn.dataset.medId+'\"]');if(caption)caption.textContent=done?'Concluído':'Pendente';
-       row.style.opacity=done?'.65':'1';
-     }
-   });
-   if(check.hasAttribute('data-med-check'))updateMedProgress();
+   const reminderId=check.dataset.reminderId;
+   const createdId=check.dataset.createdReminder;
+   if(medId){takenDoses[medId]=!takenDoses[medId];saveData();return;}
+   const item=appData.reminders.find(x=>x.id===(reminderId||createdId));
+   if(item){item.done=!item.done;saveData();return;}
    return;
  }
  const addMed=e.target.closest('#add-med,#add-med-2');if(addMed){medForm();return}
